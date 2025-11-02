@@ -1,0 +1,39 @@
+name: Temporary RDP via LocalXpose
+on:
+  workflow_dispatch:
+
+jobs:
+  rdp:
+    runs-on: windows-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Enable RDP on runner
+        run: |
+          Set-ItemProperty -Path "HKLM:\System\CurrentControlSet\Control\Terminal Server" -Name "fDenyTSConnections" -Value 0
+          Enable-NetFirewallRule -DisplayGroup "Remote Desktop"
+
+      - name: Download LocalXpose (loclx)
+        run: |
+          Invoke-WebRequest -Uri "https://localxpose.io/downloads/loclx/windows/amd64.zip" -OutFile loclx.zip
+          Expand-Archive loclx.zip -DestinationPath C:\loclx
+
+      - name: Authenticate LocalXpose
+        env:
+          ACCESS_TOKEN: ${{ secrets.LOCALXPOSE_ACCESS_TOKEN }}
+        run: |
+          setx ACCESS_TOKEN "$env:ACCESS_TOKEN"
+          $env:ACCESS_TOKEN = "$env:ACCESS_TOKEN"
+          C:\loclx\loclx.exe account login
+
+      - name: Start LocalXpose TCP tunnel for RDP
+        run: |
+          Start-Process -NoNewWindow -FilePath "C:\loclx\loclx.exe" -ArgumentList "tunnel tcp --to 127.0.0.1:3389"
+          Start-Sleep -Seconds 8
+          Write-Host "==== ACTIVE TUNNELS ===="
+          C:\loclx\loclx.exe tunnel list
+
+      - name: Keep alive so tunnel stays open
+        run: |
+          Write-Host "RDP tunnel running... Keep this job open while connected."
+          for ($i=0; $i -lt 720; $i++) { Start-Sleep -Seconds 10 }
